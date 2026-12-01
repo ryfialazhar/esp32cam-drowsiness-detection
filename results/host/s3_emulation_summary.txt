@@ -1,0 +1,4 @@
+ESP32-S3 CONV_2D emulation, 57 inputs, compared with the reference build, 2026-11-24
+s3_emulated            inputs=57 label_agreement=96.5% max_abs_score_diff=0.66016
+s3_emulated_fixed      inputs=57 label_agreement=100.0% max_abs_score_diff=0.00000
+esp32_generic_fixed    inputs=57 label_agreement=100.0% max_abs_score_diff=0.00000

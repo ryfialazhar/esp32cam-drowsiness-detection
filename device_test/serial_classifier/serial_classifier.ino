@@ -7,12 +7,22 @@
  *
  * Upload this sketch once per library variant (V1, V2, V3, V4) and run
  * device_test/send_images.py for each.
+ *
+ * Sending the single byte 'Q' prints the per-layer CONV_2D check report
+ * (library built with ABL_CONV_CHECK 1), ending with a line "END".
  */
 #include <klasifikasi_kantuk2_inferencing.h>
 
 #define N_PIXEL (EI_CLASSIFIER_INPUT_WIDTH * EI_CLASSIFIER_INPUT_HEIGHT)
 
 static uint8_t img[N_PIXEL];
+
+// Defined in the patched conv.cpp; this fallback is used with other libraries.
+__attribute__((weak)) void abl_conv_report(void (*out)(const char *)) {
+  out("CONVCHECK,unavailable");
+  out("END");
+}
+static void print_line(const char *s) { Serial.println(s); }
 
 // Edge Impulse expects pixels packed as 0xRRGGBB in a float
 static int get_data(size_t offset, size_t length, float *out) {
@@ -33,7 +43,9 @@ void setup() {
 
 void loop() {
   if (!Serial.available()) return;
-  if (Serial.read() != 'S') return;   // wait for the start-of-image marker
+  int c = Serial.read();
+  if (c == 'Q') { abl_conv_report(print_line); return; }
+  if (c != 'S') return;               // wait for the start-of-image marker
 
   size_t got = Serial.readBytes(img, N_PIXEL);
   if (got != N_PIXEL) {

@@ -11,6 +11,7 @@ prediksi = predicted label, ms = classification time reported by the SDK).
 | `V3.csv` | V3, ESP-NN except fully connected | 239 MRL test images | Table IV |
 | `V4.csv` | V4, ESP-NN with the two-line fix | 239 MRL test images | Table IV |
 | `pilot_V3.csv` | V3 | 382 ESP32-CAM frames | Table VI |
+| `V4_S3.csv` | V4 on an ESP32-S3 (before the CONV fix) | 239 MRL test images | see `results/device_s3/` |
 
 Reproduce the tables:
 ```

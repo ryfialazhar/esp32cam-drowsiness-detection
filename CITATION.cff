@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use these materials, please cite them as below."
-title: "ESP32-CAM drowsiness detection and ESP-NN fully connected kernel fault: code and data"
+title: "ESP32-CAM drowsiness detection and ESP-NN kernel faults (fully connected; ESP32-S3 convolution): code and data"
 authors:
   - family-names: Azhar
     given-names: Ryfial
@@ -20,3 +20,5 @@ authors:
     affiliation: "Universitas Tadulako"
 license: MIT
 repository-code: "https://github.com/ryfialazhar/esp32cam-drowsiness-detection"
+version: "1.1.0"
+date-released: "2026-11-24"

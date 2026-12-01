@@ -52,6 +52,7 @@ def main():
     ap.add_argument("--folder", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--baud", type=int, default=115200)
+    ap.add_argument("--report", help="after the images, ask for the CONV_2D check report and save it here")
     a = ap.parse_args()
 
     files = sorted(os.path.join(r, f) for r, _, fs in os.walk(a.folder) for f in fs if f.lower().endswith(EXT))
@@ -96,6 +97,26 @@ def main():
             pred = "fokus" if float(fk) >= float(kt) else "kantuk"
             wr.writerow([os.path.basename(p), label_from_name(p), fk, kt, pred, ms])
             print(f"[{i}/{len(files)}] {os.path.basename(p)} -> {pred} ({fk}/{kt}) {ms} ms")
+    if a.report:
+        ser.reset_input_buffer()
+        ser.write(b"Q")
+        ser.flush()
+        lines, start = [], time.time()
+        ser.timeout = 2
+        while time.time() - start < 20:
+            line = ser.readline().decode(errors="ignore").strip()
+            if not line:
+                continue
+            if line == "END":
+                break
+            if line.startswith(("CONV", "ERR")):
+                lines.append(line)
+        with open(a.report, "w") as fr:
+            fr.write("\n".join(lines) + "\n")
+        print("CONV_2D report saved to", a.report)
+        for line in lines:
+            if line.startswith("CONVCHECK") or "bad_elems=0," not in line:
+                print("  " + line)
     ser.close()
     print("Done. Results saved to", a.out)
 
