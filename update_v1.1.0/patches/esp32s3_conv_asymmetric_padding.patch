@@ -1,0 +1,79 @@
+--- a/src/edge-impulse-sdk/tensorflow/lite/micro/kernels/conv.cpp
++++ b/src/edge-impulse-sdk/tensorflow/lite/micro/kernels/conv.cpp
+@@ -1767,6 +1767,22 @@
+ #include "edge-impulse-sdk/porting/espressif/ESP-NN/include/esp_nn.h"
+ #endif
+ 
++#include <stdlib.h>
++#include <string.h>
++
++#if ESP_NN
++// Workaround for ESP-NN < 1.3.0 on ESP32-S3: the SIMD kernel for non-1x1 filters
++// pads the input symmetrically by (padding.width, padding.height) only. TFLite SAME
++// padding is asymmetric when the total padding is odd (e.g. 96x96 input, 3x3 filter,
++// stride 2): the extra pixel is on the right/bottom (padding.*_offset = 1). The kernel
++// then reads past the input row/tensor for the last output column/row instead of
++// zero padding. Fixed upstream in espressif/esp-nn commit 15fb704 (v1.3.0).
++// Here the input is padded explicitly to the extent the output needs and ESP-NN is
++// called with zero padding, which keeps the SIMD kernel.
++static int8_t* esp_nn_conv_pad_raw = nullptr;
++static size_t esp_nn_conv_pad_cap = 0;
++#endif
++
+ 
+ long long conv_total_time = 0;
+ 
+@@ -1967,6 +1983,53 @@
+                                 .mult = data.op_data.per_channel_output_multiplier
+                               };
+ 
++    const int need_w = (output_width - 1) * stride_width + filter_width;
++    const int need_h = (output_height - 1) * stride_height + filter_height;
++    const bool is_1x1 = filter_width == 1 && filter_height == 1 && pad_width == 0 &&
++                        pad_height == 0 && stride_width == 1 && stride_height == 1;
++    if (!is_1x1 && (need_w > input_width + 2 * pad_width ||
++                    need_h > input_height + 2 * pad_height)) {
++      const int bw = need_w > input_width + 2 * pad_width ? need_w : input_width + 2 * pad_width;
++      const int bh = need_h > input_height + 2 * pad_height ? need_h : input_height + 2 * pad_height;
++      const size_t padded_size = (size_t)bw * bh * input_depth;
++      if (padded_size + 16 > esp_nn_conv_pad_cap) {
++        free(esp_nn_conv_pad_raw);
++        esp_nn_conv_pad_raw = (int8_t*)malloc(padded_size + 16);
++        esp_nn_conv_pad_cap = esp_nn_conv_pad_raw ? padded_size + 16 : 0;
++      }
++      if (esp_nn_conv_pad_raw) {
++        int8_t* padded = (int8_t*)(((uintptr_t)esp_nn_conv_pad_raw + 15) & ~(uintptr_t)15);
++        data_dims_t padded_dims = input_dims;
++        padded_dims.width = bw;
++        padded_dims.height = bh;
++        conv_params_t padded_params = conv_params;
++        padded_params.padding.width = 0;
++        padded_params.padding.height = 0;
++        for (int i_batch = 0; i_batch < batch_size; i_batch++) {
++          const int8_t* in_b = input_data + i_batch * input_size;
++          memset(padded, (int8_t)(-input_offset), padded_size);  // input zero point
++          for (int y = 0; y < input_height; y++) {
++            memcpy(padded + ((size_t)(y + pad_height) * bw + pad_width) * input_depth,
++                   in_b + (size_t)y * input_width * input_depth,
++                   (size_t)input_width * input_depth);
++          }
++          esp_nn_conv_s8(&padded_dims, padded,
++                         &filter_dims, tflite::micro::GetTensorData<int8_t>(filter),
++                         tflite::micro::GetTensorData<int32_t>(bias),
++                         &output_dims, output_data + i_batch * output_size,
++                         &padded_params, &quant_data);
++        }
++        return;
++      }
++      // allocation failed: fall back to the reference kernel
++      reference_integer_ops::ConvPerChannel(
++          ConvParamsQuantized(params, data.op_data),
++          data.op_data.per_channel_output_multiplier,
++          data.op_data.per_channel_output_shift, input_shape, input_data,
++          filter_shape, tflite::micro::GetTensorData<int8_t>(filter), bias_shape,
++          tflite::micro::GetTensorData<int32_t>(bias), output_shape, output_data);
++      return;
++    }
+     for (int i_batch = 0; i_batch < batch_size; i_batch++) {
+       esp_nn_conv_s8(&input_dims, input_data + i_batch * input_size,
+                      &filter_dims, tflite::micro::GetTensorData<int8_t>(filter),
